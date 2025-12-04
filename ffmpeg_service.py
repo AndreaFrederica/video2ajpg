@@ -115,6 +115,16 @@ COMMON_PREVIEW_HEADERS = {
 }
 
 
+def clamp_frame_time(ts: float, duration_s: float) -> float:
+    """避免取到视频尾点导致 ffmpeg 读不到帧。"""
+    if duration_s <= 0:
+        return 0.0
+    if ts < 0:
+        return 0.0
+    tail = max(duration_s - 1e-3, 0.0)
+    return min(ts, tail)
+
+
 # -------- 请求模型 --------
 class ThumbnailRequest(BaseModel):
     session_id: str
@@ -286,8 +296,10 @@ async def thumbnail(
     info = get_session(payload.session_id)
     duration_s = info.duration_ms / 1000.0 if info.duration_ms > 0 else 0.0
 
-    if payload.timestamp < 0 or payload.timestamp > duration_s:
+    if payload.timestamp < 0:
         raise HTTPException(status_code=422, detail="Timestamp out of range")
+
+    ts = clamp_frame_time(payload.timestamp, duration_s)
 
     thumb_path = info.video_path.parent / "thumbnail_tmp.jpg"
     try:
@@ -296,7 +308,7 @@ async def thumbnail(
                 "ffmpeg",
                 "-y",
                 "-ss",
-                f"{payload.timestamp:.3f}",
+                f"{ts:.3f}",
                 "-i",
                 str(info.video_path),
                 "-frames:v",

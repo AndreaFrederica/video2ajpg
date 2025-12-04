@@ -44,6 +44,34 @@ def get_video_duration_ms(path: Path) -> int:
     return int(seconds * 1000)
 
 
+def get_audio_sample_rate(path: Path) -> int | None:
+    """获取音频采样率，若无音频则返回 None。"""
+    proc = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=sample_rate",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    try:
+        sr = int(float(text))
+    except ValueError:
+        return None
+    return sr if sr > 0 else None
+
+
 # ---------- Motion Photo 所需的 XMP ----------
 
 XMP_HEADER = b"http://ns.adobe.com/xap/1.0/\x00"
@@ -207,14 +235,28 @@ def make_motion_photo_from_mp4(
     if speed is None or speed <= 0:
         speed = 1.0
 
+    clip_duration = max(range_end - range_start, 0.1)
+
     clip_path = video_path.with_suffix(".clip.mp4")
     cover_path = video_path.with_suffix(".cover.jpg")
     thumbnail_path = video_path.with_suffix(".thumbnail.jpg")
+
+    sample_rate = get_audio_sample_rate(video_path)
 
     # filter graph（先 setpts 再 scale）
     filter_graph = "scale=ceil(iw/2)*2:ceil(ih/2)*2"
     if abs(speed - 1.0) > 1e-3:
         filter_graph = f"setpts=PTS/{speed:.4f}," + filter_graph
+
+    # 音频使用 asetrate 直接按倍速播放，再重采样到原采样率，避免分段 atempo。
+    audio_filter = None
+    if sample_rate:
+        target_rate = max(300, int(sample_rate * speed))
+        audio_filter = (
+            f"asetrate={target_rate},"
+            f"aresample={sample_rate},"
+            "aresample=async=1:first_pts=0"
+        )
 
     # 截取选区 + 倍速
     cmd = [
@@ -222,8 +264,8 @@ def make_motion_photo_from_mp4(
         "-y",
         "-ss",
         f"{range_start:.3f}",
-        "-to",
-        f"{range_end:.3f}",
+        "-t",
+        f"{clip_duration:.3f}",
         "-i",
         str(video_path),
         "-movflags",
@@ -240,12 +282,23 @@ def make_motion_photo_from_mp4(
         "30",
         "-filter:v",
         filter_graph,
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
         str(clip_path),
     ]
+
+    if audio_filter:
+        cmd.extend(
+            [
+                "-filter:a",
+                audio_filter,
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+            ]
+        )
+    else:
+        cmd.append("-an")
+
     run_cmd(cmd)
 
     # 片段实际时长，用于 XMP（毫秒）
