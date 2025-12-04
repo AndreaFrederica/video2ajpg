@@ -7,12 +7,21 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from motion_photo import make_motion_photo_from_mp4, get_video_duration_ms, run_cmd
 
 app = FastAPI(title="GIF/Video → Android Motion Photo")
+
+# CORS 配置，便于独立前端调用
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # 静态文件（前端页面）
 app.mount("/static", StaticFiles(directory="static"), name="static")
