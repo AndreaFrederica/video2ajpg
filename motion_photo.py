@@ -72,6 +72,29 @@ def get_audio_sample_rate(path: Path) -> int | None:
     return sr if sr > 0 else None
 
 
+def has_audio_stream(path: Path) -> bool:
+    """判断文件是否包含音频流。"""
+    proc = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return False
+    return bool(proc.stdout.strip())
+
+
 # ---------- Motion Photo 所需的 XMP ----------
 
 XMP_HEADER = b"http://ns.adobe.com/xap/1.0/\x00"
@@ -241,22 +264,41 @@ def make_motion_photo_from_mp4(
     cover_path = video_path.with_suffix(".cover.jpg")
     thumbnail_path = video_path.with_suffix(".thumbnail.jpg")
 
-    sample_rate = get_audio_sample_rate(video_path)
-
     # filter graph（先 setpts 再 scale）
     filter_graph = "scale=ceil(iw/2)*2:ceil(ih/2)*2"
     if abs(speed - 1.0) > 1e-3:
         filter_graph = f"setpts=PTS/{speed:.4f}," + filter_graph
 
-    # 音频使用 asetrate 直接按倍速播放，再重采样到原采样率，避免分段 atempo。
+    # 音频使用 atempo 链式变速（atempo 支持 0.5~2.0，超出范围拆成多段），保持音画同速
+    audio_present = has_audio_stream(video_path)
     audio_filter = None
-    if sample_rate:
-        target_rate = max(300, int(sample_rate * speed))
-        audio_filter = (
-            f"asetrate={target_rate},"
-            f"aresample={sample_rate},"
-            "aresample=async=1:first_pts=0"
-        )
+    if audio_present:
+        factors: list[float] = []
+        remaining = speed
+
+        if remaining <= 0:
+            remaining = 1.0
+
+        while remaining > 2.0:
+            factors.append(2.0)
+            remaining /= 2.0
+
+        while remaining < 0.5:
+            factors.append(0.5)
+            remaining /= 0.5
+
+        if abs(remaining - 1.0) > 1e-3:
+            factors.append(remaining)
+
+        if not factors:
+            factors.append(1.0)
+
+        def fmt(v: float) -> str:
+            s = f"{v:.4f}".rstrip("0").rstrip(".")
+            return s or "1"
+
+        atempo_chain = ",".join(f"atempo={fmt(v)}" for v in factors)
+        audio_filter = f"{atempo_chain},aresample=async=1:first_pts=0"
 
     # 截取选区 + 倍速
     cmd = [
@@ -282,7 +324,6 @@ def make_motion_photo_from_mp4(
         "30",
         "-filter:v",
         filter_graph,
-        str(clip_path),
     ]
 
     if audio_filter:
@@ -298,6 +339,8 @@ def make_motion_photo_from_mp4(
         )
     else:
         cmd.append("-an")
+
+    cmd.append(str(clip_path))
 
     run_cmd(cmd)
 
