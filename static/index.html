@@ -21,28 +21,45 @@
   </div>
 
   <div class="section">
-    <div>选择视频片段（推荐长度约 5 秒）：</div>
-    <div class="slider-row">
-      <span>起点：</span>
-      <input id="startSlider" type="range" min="0" max="0" step="0.01" value="0" />
-      <span id="startLabel">0.00 s</span>
+    <div>视频裁剪时间轴：</div>
+    <div class="timeline-container">
+      <div class="timeline-tracker">
+        <div class="timeline-progress" id="timelineProgress"></div>
+        <div class="timeline-range" id="timelineRange"></div>
+        <div class="timeline-markers">
+          <div class="marker start-marker" id="startMarker" title="段落开始">
+            <div class="marker-label">开始</div>
+          </div>
+          <div class="marker end-marker" id="endMarker" title="段落结束">
+            <div class="marker-label">结束</div>
+          </div>
+          <div class="marker cover-marker" id="coverMarker" title="封面图">
+            <div class="marker-label">封面</div>
+          </div>
+          <div class="marker playhead" id="playhead" title="当前播放位置"></div>
+        </div>
+        <input type="range" class="timeline-slider" id="timelineSlider" min="0" max="0" step="0.01" value="0" />
+      </div>
+      <div class="timeline-labels">
+        <span class="time-label">0.00 s</span>
+        <span class="time-label" id="durationLabel">0.00 s</span>
+      </div>
     </div>
-    <div class="slider-row">
-      <span>终点：</span>
-      <input id="endSlider" type="range" min="0" max="0" step="0.01" value="0" />
-      <span id="endLabel">0.00 s</span>
+    <div class="timeline-controls">
+      <div class="control-group">
+        <label>段落开始: <span id="startTime">0.00 s</span></label>
+        <input type="number" id="startTimeInput" step="0.01" min="0" style="width: 100px;" />
+      </div>
+      <div class="control-group">
+        <label>段落结束: <span id="endTime">0.00 s</span></label>
+        <input type="number" id="endTimeInput" step="0.01" min="0" style="width: 100px;" />
+      </div>
+      <div class="control-group">
+        <label>封面时间: <span id="coverTime">0.00 s</span></label>
+        <input type="number" id="coverTimeInput" step="0.01" min="0" style="width: 100px;" />
+      </div>
     </div>
     <div class="status" id="rangeStatus"></div>
-  </div>
-
-  <div class="section">
-    <div>封面时间（在上面的选区内）：</div>
-    <div class="slider-row">
-      <span>封面：</span>
-      <input id="timeSlider" type="range" min="0" max="0" step="0.01" value="0" />
-      <span id="timeLabel">0.00 s</span>
-    </div>
-    <div class="status" id="coverStatus"></div>
   </div>
 
   <div class="section">
